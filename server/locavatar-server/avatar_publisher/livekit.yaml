@@ -1,0 +1,27 @@
+# Single-node LiveKit SFU for Momo LocAvatar (no Redis needed).
+# Run: livekit-server --config livekit.yaml
+# Docs: https://docs.livekit.io/home/self-hosting/deployment/
+port: 7880
+bind_addresses:
+  - "127.0.0.1"   # keep the signalling port private; front it with TLS reverse proxy or Tailscale
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  # Public/private address must be the reachable host for browsers (Tailscale IP or cloud public IP).
+  # node_ip: 100.x.y.z
+  use_external_ip: false
+  # Built-in TURN (UDP/TCP) so browsers behind strict NAT can connect without Tailscale.
+  enable_loopback_candidate: true
+turn:
+  enabled: true
+  domain: turn.example.com
+  tls_port: 5349
+  udp_port: 3478
+  # external_tls: true
+keys:
+  # Replace both values; the gateway signs JWTs with the same key/secret
+  # (LIVEKIT_API_KEY / LIVEKIT_API_SECRET).
+  momo-dev: "replace-with-a-32+-char-secret"
+logging:
+  level: info

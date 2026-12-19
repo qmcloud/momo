@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Momo · 直播伴侣窗口准备</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --card: #131926;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-hi: rgba(255, 255, 255, 0.16);
+    --text: #e6edf6;
+    --text-2: #aab7c9;
+    --text-3: #8b99ad;
+    --accent: #34d399;
+    --accent-2: #22d3ee;
+    --accent-3: #818cf8;
+    --violet: #a78bfa;
+    --pink: #f472b6;
+    --orange: #fb923c;
+    --warn: #fbbf24;
+    --danger: #fb7185;
+    --grad-primary: linear-gradient(135deg, #34d399 0%, #22d3ee 100%);
+    --r-sm: 6px;
+    --r-md: 10px;
+    --r-lg: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    background-color: var(--bg);
+    color: var(--text);
+    font: 13px/1.55 "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Display", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    background-image:
+      radial-gradient(720px 380px at 10% -6%, rgba(34, 211, 238, 0.14), transparent 62%),
+      radial-gradient(700px 400px at 92% -8%, rgba(129, 140, 248, 0.18), transparent 64%),
+      radial-gradient(640px 420px at 86% 108%, rgba(251, 146, 60, 0.11), transparent 62%),
+      radial-gradient(600px 380px at 6% 104%, rgba(52, 211, 153, 0.10), transparent 60%);
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 28px 20px 48px; }
+  .head { margin-bottom: 16px; }
+  .head h1 {
+    margin: 0 0 6px;
+    font-size: 18px;
+    font-weight: 700;
+    background: linear-gradient(95deg, #f1f5ff 0%, #a5f3fc 40%, #a7f3d0 72%, #fbcfe8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    display: inline-block;
+  }
+  .sub { margin: 0; font-size: 13px; color: var(--text-3); line-height: 1.6; }
+  .card {
+    position: relative;
+    --card-accent: var(--accent-2);
+    --card-title: #a5f3fc;
+    background: linear-gradient(165deg, rgba(34, 211, 238, 0.08), rgba(19, 25, 38, 0) 48%), var(--card);
+    border: 1px solid rgba(34, 211, 238, 0.2);
+    border-radius: var(--r-lg);
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 14px;
+    right: 14px;
+    height: 2px;
+    border-radius: 0 0 2px 2px;
+    background: linear-gradient(90deg, var(--card-accent), transparent 72%);
+  }
+  .card:nth-of-type(2) {
+    --card-accent: var(--violet);
+    --card-title: #ddd6fe;
+    background: linear-gradient(165deg, rgba(167, 139, 250, 0.09), rgba(19, 25, 38, 0) 48%), var(--card);
+    border-color: rgba(167, 139, 250, 0.22);
+  }
+  .card:nth-of-type(3) {
+    --card-accent: var(--orange);
+    --card-title: #fed7aa;
+    background: linear-gradient(165deg, rgba(251, 146, 60, 0.09), rgba(19, 25, 38, 0) 48%), var(--card);
+    border-color: rgba(251, 146, 60, 0.22);
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .card-title { font-size: 15px; font-weight: 700; color: var(--card-title, var(--text)); }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .pill-live { color: #a7f3d0; background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(34, 211, 238, 0.14)); border-color: rgba(52, 211, 153, 0.45); }
+  .pill-warn { color: #fde68a; background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(251, 146, 60, 0.14)); border-color: rgba(251, 191, 36, 0.48); }
+  .pill-danger { color: #fda4af; background: linear-gradient(135deg, rgba(244, 63, 94, 0.2), rgba(244, 114, 182, 0.12)); border-color: rgba(251, 113, 133, 0.4); }
+  .pill-muted { color: var(--text-3); }
+  .hint { margin: 0 0 8px; font-size: 12px; color: var(--text-3); line-height: 1.6; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border-hi);
+    background: #1d263b;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #283451; border-color: rgba(34, 211, 238, 0.35); }
+  .btn-primary {
+    background: var(--grad-primary);
+    border-color: transparent;
+    color: #04231a;
+    font-weight: 700;
+    box-shadow: 0 4px 16px rgba(34, 211, 238, 0.24);
+  }
+  .btn-primary:hover { background: var(--grad-primary); filter: brightness(1.08); border-color: transparent; }
+  .opts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  .opt { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .opt input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
+  .opt select {
+    height: 28px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border-hi);
+    background: #0f141f;
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    padding: 0 6px;
+  }
+  .opt-readonly { color: var(--text-3); font-size: 11px; }
+  .err {
+    margin: 10px 0 0;
+    padding: 8px 10px;
+    border-radius: var(--r-md);
+    font-size: 12px;
+    color: #fda4af;
+    background: rgba(244, 63, 94, 0.14);
+    border: 1px solid rgba(251, 113, 133, 0.4);
+  }
+  .link-row { margin: 12px 0 0; font-size: 12px; }
+  .link-row a { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
+  .link-row a:hover { color: var(--accent-2); }
+  kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border-hi);
+    background: rgba(255, 255, 255, 0.06);
+    font: inherit;
+    font-size: 11px;
+    color: var(--text-2);
+  }
+  .status {
+    display: block;
+    margin-top: 6px;
+    padding: 8px 10px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border);
+    background: rgba(0, 0, 0, 0.26);
+    font-size: 12px;
+    color: var(--text-3);
+  }
+  .status.ok { color: #a7f3d0; border-color: rgba(52, 211, 153, 0.4); background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(34, 211, 238, 0.08)); }
+  .status.err { color: #fda4af; border-color: rgba(251, 113, 133, 0.4); background: linear-gradient(135deg, rgba(244, 63, 94, 0.16), rgba(251, 146, 60, 0.08)); }
+
+  /* ?source 模式：整页作为纯净源窗口 */
+  body.source-mode { overflow: hidden; background: #000; }
+  .source-iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; display: block; }
+  .src-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    max-width: min(92vw, 560px);
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(15, 19, 30, 0.94);
+    border: 1px solid var(--border-hi);
+    color: var(--text);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+    z-index: 10;
+  }
+  .src-toast.show { opacity: 1; }
+  .src-toast.ok { border-color: rgba(52, 211, 153, 0.5); color: #a7f3d0; }
+  .src-toast.err { border-color: rgba(251, 113, 133, 0.5); color: #fda4af; }
+  .src-marker {
+    position: fixed;
+    left: 5%;
+    right: 5%;
+    bottom: 4%;
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: var(--r-md);
+    background: rgba(20, 27, 33, 0.92);
+    border: 1px solid var(--border-hi);
+    color: var(--text);
+    font-size: 12px;
+    text-align: center;
+    z-index: 11;
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="landing">
+  <header class="head">
+    <h1>直播伴侣窗口准备</h1>
+    <p class="sub">在直播伴侣中采集 Momo 纯净源窗口。点一下画面，再按 Esc 打开控制台；点「返回控制台」可回到竖屏画面。</p>
+  </header>
+
+  <section class="card" aria-labelledby="st-title">
+    <div class="card-head">
+      <span class="card-title" id="st-title">源画面状态</span>
+      <span class="pill pill-muted" id="bridge-pill">未打开</span>
+    </div>
+    <p class="hint" id="bridge-text">尚未打开纯净源窗口。</p>
+  </section>
+
+  <section class="card" aria-labelledby="open-title">
+    <div class="card-head">
+      <span class="card-title" id="open-title">打开纯净源窗口</span>
+    </div>
+    <button type="button" class="btn btn-primary" id="open">打开 9:16 纯净源窗口</button>
+    <div class="opts">
+      <label class="opt">
+        <span>画面填充</span>
+        <select id="opt-fit" aria-label="画面填充方式">
+          <option value="9x16">9:16 竖屏</option>
+          <option value="fill">铺满窗口</option>
+        </select>
+      </label>
+      <label class="opt"><input type="checkbox" id="opt-ai" checked><span>AI 合规角标</span></label>
+      <label class="opt"><input type="checkbox" id="opt-hud"><span>演示 HUD</span></label>
+      <span class="opt-readonly" title="由 URL 参数 audioSink 指定">声卡提示：BlackHole</span>
+    </div>
+    <p class="err" id="open-err" role="alert" hidden></p>
+    <p class="link-row"><a id="stage-link" href="/stage?fit=fill&amp;hud=0&amp;aiLabel=1&amp;audioSink=BlackHole" target="_blank" rel="noopener">在标签页打开 /stage</a></p>
+  </section>
+
+  <section class="card" aria-labelledby="audio-title">
+    <div class="card-head">
+      <span class="card-title" id="audio-title">音频测试</span>
+    </div>
+    <p class="hint">在纯净源窗口内按 <kbd>Shift</kbd> + <kbd>T</kbd> 播放三段本地测试音（440 / 660 / 880Hz，共约 5.6 秒），不会启动直播、使用麦克风或调用云端语音。</p>
+    <p class="hint">该快捷键仅在纯净源窗口内生效，结果会显示在源窗底部，并同步回传到这里。</p>
+    <output id="status" class="status" aria-live="polite">尚未运行音频测试</output>
+  </section>
+</div>
+<script>
+(function () {
+  "use strict";
+  var SOURCE_KEY = "momo-companion-audio-check";
+  var channel = typeof BroadcastChannel === "function" ? new BroadcastChannel(SOURCE_KEY) : null;
+  var isSource = new URLSearchParams(location.search).has("source");
+
+  if (isSource) {
+    // ---------- 纯净源窗口（companion-preview.html?source） ----------
+    document.title = "Momo 纯净源";
+    document.body.className = "source-mode";
+    var landingEl = document.getElementById("landing");
+    if (landingEl) landingEl.style.display = "none";
+
+    var sp = new URLSearchParams(location.search);
+    var fit = sp.get("fit") === "9x16" ? "9x16" : "fill";
+    var hud = sp.get("hud") === "1";
+    var aiLabel = sp.get("aiLabel") !== "0";
+    var audioSink = sp.get("audioSink") || "BlackHole";
+    // 参数顺序与 stageUrl.ts 的 buildStageUrl 保持一致：fit, hud, aiLabel, audioSink
+    var stageParams = new URLSearchParams();
+    stageParams.set("fit", fit);
+    stageParams.set("hud", hud ? "1" : "0");
+    stageParams.set("aiLabel", aiLabel ? "1" : "0");
+    stageParams.set("audioSink", audioSink);
+    var sourceUrl = "/stage?" + stageParams.toString();
+
+    var view = document.createElement("iframe");
+    view.className = "source-iframe";
+    view.title = "Momo 纯净源画面";
+    view.allow = "autoplay; fullscreen";
+    view.src = sourceUrl;
+    document.body.appendChild(view);
+
+    var toastEl = document.createElement("output");
+    toastEl.className = "src-toast";
+    toastEl.setAttribute("aria-live", "polite");
+    document.body.appendChild(toastEl);
+    var toastTimer = null;
+
+    function notify(tone, text) {
+      toastEl.textContent = text;
+      toastEl.className = "src-toast show " + tone;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () {
+        toastEl.className = "src-toast " + tone;
+        toastTimer = null;
+      }, 6000);
+      if (channel) {
+        try { channel.postMessage({ tone: tone, text: text }); } catch (err) { /* ignore */ }
+      }
+    }
+
+    var active = false;
+    var test = async function (e) {
+      if (!e.isTrusted || e.repeat || e.code !== "KeyT" || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || active) return;
+      e.preventDefault();
+      active = true;
+      var ctx, timer;
+      var marker = document.createElement("output");
+      marker.className = "src-marker";
+      marker.textContent = "本地音频测试 · 源端峰值校准";
+      try {
+        var w = view.contentWindow;
+        ctx = new w.AudioContext();
+        await ctx.resume();
+        var gain = ctx.createGain(), osc = ctx.createOscillator(), meter = ctx.createAnalyser();
+        gain.gain.value = 0;
+        osc.connect(gain).connect(meter).connect(ctx.destination);
+        meter.fftSize = 2048;
+        var values = new Float32Array(meter.fftSize);
+        var peak = 0;
+        var t = ctx.currentTime + 0.1;
+        [440, 660, 880].forEach(function (hz, i) {
+          var a = t + 2 * i;
+          osc.frequency.setValueAtTime(hz, a);
+          gain.gain.setValueAtTime(0, a);
+          gain.gain.linearRampToValueAtTime(0.125, a + 0.04);
+          gain.gain.setValueAtTime(0.125, a + 1.16);
+          gain.gain.linearRampToValueAtTime(0, a + 1.20);
+        });
+        document.body.appendChild(marker);
+        var startedAt = performance.now();
+        notify("ok", "正在播放三段本地测试音");
+        timer = setInterval(function () {
+          meter.getFloatTimeDomainData(values);
+          for (var i = 0; i < values.length; i++) peak = Math.max(peak, Math.abs(values[i]));
+          marker.textContent = "本地音频测试 · 源端峰值校准 · " + ((performance.now() - startedAt) / 1000).toFixed(1) + " 秒";
+        }, 70);
+        await new Promise(function (resolve) { osc.onended = resolve; osc.start(t); osc.stop(t + 5.6); });
+        var db = peak ? (20 * Math.log10(peak)).toFixed(1) : null;
+        notify(db ? "ok" : "err", db ? "源端峰值 " + db + " dBFS · 请核对直播伴侣电平" : "未检出源端音频峰值 · 请核对输出设备");
+      } catch (err) {
+        notify("err", "本地音频测试失败 · 无法播放测试音");
+      } finally {
+        clearInterval(timer);
+        marker.remove();
+        if (ctx) await ctx.close().catch(function () {});
+        active = false;
+      }
+    };
+    addEventListener("keydown", test);
+    view.addEventListener("load", function () {
+      try { view.contentWindow.addEventListener("keydown", test); } catch (err) { /* cross-origin guard */ }
+    });
+    return;
+  }
+
+  // ---------- 落地页（companion-preview.html） ----------
+  var pill = document.getElementById("bridge-pill");
+  var bridgeText = document.getElementById("bridge-text");
+  var openBtn = document.getElementById("open");
+  var fitSel = document.getElementById("opt-fit");
+  var aiChk = document.getElementById("opt-ai");
+  var hudChk = document.getElementById("opt-hud");
+  var errEl = document.getElementById("open-err");
+  var linkEl = document.getElementById("stage-link");
+  var statusEl = document.getElementById("status");
+
+  function buildStageUrl() {
+    var params = new URLSearchParams();
+    params.set("fit", fitSel.value === "9x16" ? "9x16" : "fill");
+    params.set("hud", hudChk.checked ? "1" : "0");
+    params.set("aiLabel", aiChk.checked ? "1" : "0");
+    params.set("audioSink", "BlackHole");
+    return "/stage?" + params.toString();
+  }
+
+  function syncStageLink() {
+    linkEl.href = buildStageUrl();
+  }
+  fitSel.addEventListener("change", syncStageLink);
+  aiChk.addEventListener("change", syncStageLink);
+  hudChk.addEventListener("change", syncStageLink);
+  syncStageLink();
+
+  function setBridge(tone, label, text) {
+    pill.textContent = label;
+    pill.className = "pill pill-" + tone;
+    bridgeText.textContent = text;
+  }
+
+  openBtn.addEventListener("click", function () {
+    errEl.hidden = true;
+    var params = new URLSearchParams();
+    params.set("source", "1");
+    params.set("fit", fitSel.value === "9x16" ? "9x16" : "fill");
+    params.set("hud", hudChk.checked ? "1" : "0");
+    params.set("aiLabel", aiChk.checked ? "1" : "0");
+    params.set("audioSink", "BlackHole");
+    var url = location.pathname + "?" + params.toString();
+    var innerH = Math.min(960, Math.max(560, screen.availHeight - 140));
+    var innerW = Math.round((innerH * 9) / 16);
+    var chromeH = Math.max(28, window.outerHeight - window.innerHeight);
+    var child = null;
+    try {
+      child = window.open(url, "MomoCompanionPreview", "popup=yes,resizable=yes,width=" + innerW + ",height=" + (innerH + chromeH));
+    } catch (err) {
+      child = null;
+    }
+    if (child) {
+      try { child.focus(); } catch (err) { /* ignore */ }
+      setBridge("muted", "已打开", "纯净源窗口已打开，等待源窗上报状态…");
+    } else {
+      errEl.textContent = "浏览器拦截了弹出窗口：请在地址栏允许本站弹出窗口后点击按钮重试。";
+      errEl.hidden = false;
+      setBridge("danger", "打开失败", "弹窗被浏览器拦截，未打开纯净源窗口。");
+    }
+  });
+
+  window.addEventListener("message", function (e) {
+    var d = e.data;
+    if (!d || d.source !== "momo-stage") return;
+    if (d.presenting) {
+      var modeText = d.appMode === "live" ? "直播间" : "个人 1v1";
+      setBridge("live", "纯净输出中", "源窗正在纯净输出（" + modeText + (d.live ? " · 已接通" : " · 待开播") + "）。");
+    } else {
+      setBridge("warn", "预览页已退回控制台", "源窗已退回完整控制台；按 Esc 或点「返回控制台」同理，重新打开即可恢复纯净输出。");
+    }
+  });
+
+  function renderAudioStatus(tone, text) {
+    statusEl.textContent = text;
+    statusEl.className = "status " + (tone === "err" ? "err" : tone === "ok" ? "ok" : "");
+  }
+
+  if (channel) {
+    channel.onmessage = function (ev) {
+      var data = ev.data;
+      if (typeof data === "string") {
+        renderAudioStatus("ok", data);
+      } else if (data && typeof data === "object" && typeof data.text === "string") {
+        renderAudioStatus(data.tone === "err" ? "err" : "ok", data.text);
+      }
+    };
+  }
+})();
+</script>
+</body>
+</html>

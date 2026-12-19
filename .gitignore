@@ -1,4 +1,30 @@
-/go_admin/web/node_modules
-/go_admin/license.txt
-/go_admin/server/log
-/go_admin/.idea
+# Dependencies & Build Outputs
+node_modules/
+dist/
+.turbo/
+
+# Local Environment & Secrets (NEVER commit!)
+.env
+.env.local
+.env.*.local
+*.secret
+*.pem
+*.key
+
+# Logs & OS / Editor Caches
+*.log
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+.venv/
+
+# Model Checkpoints & Large Local Media / Internal Test Dumps
+checkpoints/
+weights/
+*.bin
+*.safetensors
+docs/2026-12-08-shanghai-4090-call/
+docs/品牌演示-20261210/
+x-articles/
+output/

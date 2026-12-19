@@ -1,0 +1,49 @@
+# Momo LocAvatar bridge — systemd unit template.
+#
+# Install on the GPU host:
+#   sudo install -m 0644 server/locavatar-server/deploy/locavatar-bridge.service \
+#     /etc/systemd/system/locavatar-bridge.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now locavatar-bridge
+#   journalctl -u locavatar-bridge -f
+#
+# Prerequisites:
+#   * repo checked out at /opt/momo (adjust WorkingDirectory/ExecStart if not)
+#   * provision.sh finished and /data/locavatar/locavatar.env written (chmod 600,
+#     holds LOCAVATAR_BRIDGE_TOKEN / LOCAVATAR_LLM_API_KEY — never inline them here)
+#   * the service runs as the operator user that owns /data/locavatar so model
+#     weights and the weight cache stay readable/writable.
+# The bridge binds 127.0.0.1:8894 only; reach it through an SSH tunnel,
+# Tailscale/WireGuard, or a TLS reverse proxy with authentication.
+
+[Unit]
+Description=LocAvatar bridge (Momo digital human kernel)
+Documentation=file:///opt/momo/docs/LOCAVATAR_GPU_GUIDE.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=momo
+Group=momo
+WorkingDirectory=/opt/momo
+Environment=LOCAVATAR_ENV_FILE=/data/locavatar/locavatar.env
+Environment=HF_ENDPOINT=https://hf-mirror.com
+ExecStart=/usr/bin/env bash /opt/momo/server/locavatar-server/run_bridge.sh
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=180
+TimeoutStopSec=30
+# Keep secrets out of the unit file; logs go to journald.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=locavatar-bridge
+# Light sandboxing: the bridge only needs the model volume and its work dir.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/data/locavatar
+
+[Install]
+WantedBy=multi-user.target

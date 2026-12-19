@@ -1,0 +1,84 @@
+:root {
+  /* palette */
+  --bg: #0b0e14;
+  --surface: rgba(15, 19, 30, 0.86);
+  --panel: #0d111a;
+  --card: #131926;
+  --card-2: #182032;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-hi: rgba(255, 255, 255, 0.16);
+  --text: #e6edf6;
+  --text-2: #aab7c9;
+  --text-3: #8b99ad;
+
+  /* cool accents */
+  --accent: #34d399;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+  --accent-2: #22d3ee;
+  --accent-2-soft: rgba(34, 211, 238, 0.14);
+  --accent-3: #818cf8;
+  --accent-3-soft: rgba(129, 140, 248, 0.16);
+  --violet: #a78bfa;
+  --violet-soft: rgba(167, 139, 250, 0.16);
+  --blue: #60a5fa;
+  --blue-soft: rgba(96, 165, 250, 0.15);
+
+  /* warm accents */
+  --pink: #f472b6;
+  --pink-soft: rgba(244, 114, 182, 0.15);
+  --orange: #fb923c;
+  --orange-soft: rgba(251, 146, 60, 0.15);
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, 0.14);
+  --danger: #fb7185;
+  --danger-soft: rgba(244, 63, 94, 0.14);
+
+  /* signature gradients */
+  --grad-primary: linear-gradient(135deg, #34d399 0%, #22d3ee 100%);
+  --grad-cool: linear-gradient(135deg, #818cf8 0%, #a78bfa 100%);
+  --grad-warm: linear-gradient(135deg, #fb7185 0%, #fb923c 100%);
+
+  /* mode accents */
+  --mode-1v1-a: #818cf8;
+  --mode-1v1-b: #a78bfa;
+  --mode-live-a: #34d399;
+  --mode-live-b: #22d3ee;
+
+  /* legacy aliases kept so migrated selectors stay valid */
+  --muted: var(--text-3);
+  --emerald: var(--accent);
+  --emerald-soft: var(--accent-soft);
+  --amber: var(--warn);
+  --amber-soft: var(--warn-soft);
+  --indigo: var(--accent-3);
+  --rose: var(--danger);
+  --cyan: var(--accent-2);
+
+  /* type scale */
+  --fs-meta: 11px;
+  --fs-sm: 12px;
+  --fs-base: 13px;
+  --fs-title: 15px;
+  --fs-h1: 18px;
+
+  /* spacing */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+
+  /* radii */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+
+  /* control heights */
+  --h-sm: 28px;
+  --h-md: 32px;
+  --h-lg: 36px;
+
+  --focus-outline: 2px solid var(--accent);
+
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Display", sans-serif;
+}

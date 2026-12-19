@@ -1,0 +1,105 @@
+diff --git a/apps/web/server/vidu_live.py b/apps/web/server/vidu_live.py
+--- a/apps/web/server/vidu_live.py
++++ b/apps/web/server/vidu_live.py
+@@ -576,9 +576,10 @@
+ 
+ 
+ class Session:
+-    def __init__(self, service, language, *, socket=None, dialogue=None):
++    def __init__(self, service, language, *, socket=None, dialogue=None, owner=None):
+         self.service = service
+         self.language = language
++        self.owner = owner
+         self.peer = RTCPeerConnection(RTCConfiguration(iceServers=[])) if socket is None else None
+         self.socket = socket
+         self.events = deque(maxlen=64)
+@@ -1436,6 +1437,8 @@
+                                   "output_width": GEOMETRY.width, "output_height": GEOMETRY.height,
+                                   "voices": self.voice_catalog(), "voice": self.voice,
+                                   "video_engines": self.video_engine_catalog(), "video_engine": self.engine_type,
++                                  "session_active": self.session is not None and not self.session.closed,
++                                  "owner": getattr(self.session, "owner", None) if self.session is not None else None,
+                                   "queue_depth": len(self.session.say_queue) if self.session is not None else 0,
+                                   "current_turn": (self.session.current_turn.number
+                                                    if self.session is not None and self.session.current_turn is not None
+@@ -1443,6 +1446,13 @@
+                                   "server_clock_ms": time.monotonic() * 1000}, headers={"Cache-Control": "no-store"})
+ 
+     def check_origin(self, request):
++        token = getattr(self.config, "token", "") or ""
++        if token:
++            header = request.headers.get("Authorization", "")
++            supplied = header[7:].strip() if header.lower().startswith("bearer ") else request.query.get("token", "")
++            if supplied != token:
++                LOG.warning("Rejected request without the configured bridge token")
++                raise web.HTTPUnauthorized(text="Avatar bridge token is required")
+         origin = request.headers.get("Origin")
+         if origin and origin != f"{request.scheme}://{request.host}" and origin not in self.config.allowed_origin:
+             LOG.warning("Rejected origin %s: expected %s://%s, or name it with --allowed-origin",
+@@ -1484,15 +1494,38 @@
+         except ValueError:
+             return web.json_response({"error": "无效的 LLM 配置。"}, status=400)
+ 
+-    def connect(self, language, *, socket=None, dialogue=None):
++    def connect(self, language, *, socket=None, dialogue=None, owner=None):
+         if self.phase != "ready":
+             raise web.HTTPServiceUnavailable(text="Avatar is warming up")
+         if language not in self.intro:
+             raise web.HTTPBadRequest(text="Expected an enabled avatar language")
++        if self.session is not None and self.session.closed:
++            # A previous session that is already shutting down must not pin the single GPU slot.
++            self.session = None
+         if self.session is not None:
+             raise web.HTTPConflict(text="The local GPU already has an active avatar session")
+-        self.session = Session(self, language, socket=socket, dialogue=dialogue or self.default_dialogue)
++        self.session = Session(self, language, socket=socket, dialogue=dialogue or self.default_dialogue, owner=owner)
+         return self.session
++
++    async def close_session(self, request):
++        """Force-release the single GPU session (gateway watchdog / 409 recovery)."""
++        self.check_origin(request)
++        payload = {}
++        with contextlib.suppress(Exception):
++            payload = await request.json()
++        session = self.session
++        closed = False
++        if session is not None:
++            with contextlib.suppress(Exception):
++                await session.close()
++            if self.session is session:
++                self.session = None
++            closed = True
++        elif isinstance(payload, dict) and payload.get("force"):
++            self.session = None
++        return web.json_response({"ok": True, "closed": closed,
++                                  "session_active": self.session is not None and not self.session.closed},
++                                 headers={"Cache-Control": "no-store"})
+ 
+     async def stream(self, request):
+         self.check_origin(request)
+@@ -1501,7 +1534,7 @@
+             raise web.HTTPBadRequest(text="Expected a supported microphone sample rate")
+         sample_rate = int(sample_rate)
+         socket = web.WebSocketResponse(heartbeat=15, max_msg_size=16384)
+-        session = self.connect(request.query.get("language"), socket=socket)
++        session = self.connect(request.query.get("language"), socket=socket, owner=request.remote)
+ 
+         async def microphone():
+             initial = True
+@@ -1673,6 +1706,8 @@
+     parser.add_argument("--host", default="127.0.0.1")
+     parser.add_argument("--port", type=int, default=8894)
+     parser.add_argument("--allowed-origin", action="append", default=[], help="Allow an external page origin served through a reverse proxy. Repeat for additional origins.")
++    parser.add_argument("--token", default=os.environ.get("LOCAVATAR_BRIDGE_TOKEN", ""),
++                        help="Require this bearer token on every HTTP/WebSocket request (Momo gateway sets it)")
+     parser.add_argument("--language", nargs="+", choices=LANGUAGES, default=["zh", "en"])
+     parser.add_argument("--size", choices=list(portraits.SIZES), default=None,
+                         help="Initial avatar size preset (defaults to 480x2 on >=28 GiB Blackwell, 288x2 otherwise)")
+@@ -1755,6 +1790,7 @@
+     app.router.add_post("/api/avatar-live/voice/save", service.save_clone_voice)
+     app.router.add_post("/api/avatar-live/offer", service.offer)
+     app.router.add_get("/api/avatar-live/stream", service.stream)
++    app.router.add_post("/api/avatar-live/session/close", service.close_session)
+     tryon_service = wearact_live.WearActTryOnService()
+     tryon_service.register_routes(app)
+     swap_service = loxi_live.LoxiSwapService()

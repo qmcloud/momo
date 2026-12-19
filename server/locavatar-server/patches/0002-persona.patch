@@ -1,0 +1,43 @@
+diff --git a/apps/web/server/vidu_live.py b/apps/web/server/vidu_live.py
+--- a/apps/web/server/vidu_live.py
++++ b/apps/web/server/vidu_live.py
+@@ -595,6 +595,9 @@
+         # Caller-supplied lines (live danmaku / stage copy) that bypass VAD+ASR+LLM.
+         self.say_queue = deque()
+         self.say_task = None
++        # Per-session persona overrides sent with the first dialogue frame.
++        self.system_prompt = None
++        self.history_limit = None
+         vad = service.vad
+         self.vad = SileroVad(vad) if vad is not None else None
+         self.endpoint_silence = ENDPOINT_SILENCE["silero" if vad is not None else "energy"]
+@@ -775,7 +778,11 @@
+         turn.candidate = plan
+ 
+     async def compose(self, transcript):
+-        messages = [{"role": "system", "content": DIALOGUE_PROMPTS[self.language]}, *self.history,
++        system = self.system_prompt or DIALOGUE_PROMPTS[self.language]
++        history = list(self.history)
++        if self.history_limit is not None:
++            history = history[-self.history_limit:] if self.history_limit > 0 else []
++        messages = [{"role": "system", "content": system}, *history,
+                     {"role": "user", "content": transcript}]
+         try:
+             return ("chat", await self.dialogue.complete(messages)), None
+@@ -1502,7 +1509,15 @@
+                 if initial and message.type == web.WSMsgType.TEXT:
+                     initial = False
+                     try:
+-                        session.dialogue = self.parse_dialogue(json.loads(message.data)) or self.default_dialogue
++                        payload = json.loads(message.data)
++                        session.dialogue = self.parse_dialogue(payload) or self.default_dialogue
++                        if isinstance(payload, dict):
++                            prompt = payload.get("system_prompt")
++                            if isinstance(prompt, str) and prompt.strip():
++                                session.system_prompt = prompt.strip()
++                            limit = payload.get("history_limit")
++                            if isinstance(limit, int) and not isinstance(limit, bool) and 0 <= limit <= 50:
++                                session.history_limit = limit
+                     except DialogueError as error:
+                         session.send("llm_fallback", message=f"{error} 已使用内置回复。")
+                     except ValueError:

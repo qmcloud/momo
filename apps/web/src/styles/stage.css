@@ -1,0 +1,461 @@
+.viewport-wrap {
+  position: relative;
+  width: min(76vh, 690px);
+  max-width: calc(100% - 16px);
+  aspect-ratio: 1 / 1;
+  border-radius: 28px;
+  overflow: hidden;
+  border: 1px solid var(--border-hi);
+  box-shadow: 0 32px 100px rgba(0, 0, 0, 0.72), 0 0 60px rgba(129, 140, 248, 0.12);
+  background: #0a0c12;
+  transition: border-color 0.45s ease, box-shadow 0.55s ease;
+}
+.layout.clean-mode .viewport-wrap {
+  width: min(84vh, 800px);
+}
+.viewport-wrap.ai-speaking {
+  border-color: rgba(52, 211, 153, 0.34);
+  box-shadow: 0 32px 100px rgba(0, 0, 0, 0.72), 0 0 56px rgba(52, 211, 153, 0.18), 0 0 28px rgba(34, 211, 238, 0.12);
+}
+
+.avatar-canvas {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+  display: block;
+  transition: opacity 0.4s ease;
+}
+.avatar-canvas.canvas-hidden-for-vidu {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Keep <video> opacity:1 ALWAYS so Chrome hardware WebRTC decoder NEVER sleeps! */
+.vidu-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+  background: #070b14;
+  opacity: 1;
+  z-index: 1;
+  pointer-events: none;
+}
+.vidu-video.vidu-visible {
+  z-index: 3;
+  pointer-events: auto;
+}
+
+/* Edge-only non-blocking audio fallback button (NEVER centered over the host!) */
+.vidu-sound-hint {
+  position: absolute;
+  top: 56px;
+  right: 12px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.7);
+  background: rgba(9, 12, 20, 0.78);
+  color: #a7f3d0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  z-index: 12;
+  backdrop-filter: blur(10px);
+}
+.vidu-sound-hint:hover {
+  background: rgba(16, 185, 129, 0.25);
+}
+
+/* Ultra-slim 1-line bottom status pill during Vidu warm-up (zero middle-of-screen obstruction!) */
+.vidu-slim-status {
+  position: absolute;
+  left: 50%;
+  bottom: 58px;
+  transform: translateX(-50%);
+  z-index: 11;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(8, 12, 22, 0.72);
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  backdrop-filter: blur(10px);
+}
+.vidu-slim-status.error {
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+}
+.vidu-slim-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  animation: pulseRingDot 1.2s infinite;
+}
+.vidu-slim-btn {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.5);
+  background: rgba(16, 185, 129, 0.2);
+  color: #a7f3d0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.vidu-slim-btn.danger {
+  border-color: rgba(251, 113, 133, 0.55);
+  background: rgba(225, 29, 72, 0.24);
+  color: #fecdd3;
+}
+
+.vidu-wait-overlay {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  width: min(90%, 380px);
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(9, 12, 20, 0.88);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 6;
+}
+.vidu-wait-overlay strong {
+  font-size: 12.5px;
+  color: #fde68a;
+}
+.vidu-wait-overlay span {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.stage-badge-tl {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  gap: 6px;
+  z-index: 4;
+}
+
+.pip-wrap {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 204px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  background: #000;
+  z-index: 4;
+}
+
+.pip-video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: block;
+  object-fit: cover;
+  background: #000;
+}
+
+.pip-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  background: rgba(9, 12, 20, 0.88);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.pip-refresh-btn {
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pip-refresh-btn:hover {
+  background: rgba(16, 185, 129, 0.3);
+}
+
+.subtitle-overlay {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.sub-line {
+  align-self: flex-start;
+  max-width: 90%;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  line-height: 1.48;
+  backdrop-filter: blur(14px);
+}
+.sub-line.user {
+  align-self: flex-end;
+  background: rgba(79, 70, 229, 0.42);
+  border: 1px solid rgba(129, 140, 248, 0.48);
+  color: #eef2ff;
+}
+.sub-line.ai {
+  background: rgba(9, 12, 20, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+}
+
+.stage-danmaku-overlay {
+  position: absolute;
+  left: 16px;
+  bottom: 106px;
+  max-width: 68%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: none;
+  z-index: 4;
+}
+.stage-dm-item {
+  align-self: flex-start;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(9, 12, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px);
+  font-size: 12px;
+  line-height: 1.38;
+  display: inline-flex;
+  gap: 6px;
+}
+.stage-dm-item.gift {
+  background: rgba(120, 53, 15, 0.76);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+.stage-dm-user {
+  font-weight: 700;
+  color: #6ee7b7;
+  white-space: nowrap;
+}
+.stage-dm-text {
+  color: #f8fafc;
+}
+
+.stage-gift-toast {
+  position: absolute;
+  left: 16px;
+  bottom: 196px;
+  z-index: 6;
+  max-width: min(360px, calc(100% - 32px));
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 14px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+  animation: giftToastIn 0.26s ease-out;
+}
+.stage-gift-toast.gift {
+  background: linear-gradient(135deg, rgba(180, 83, 9, 0.88), rgba(217, 119, 6, 0.82));
+  border: 1px solid rgba(253, 224, 71, 0.65);
+}
+.stage-gift-toast.superchat {
+  background: linear-gradient(135deg, rgba(109, 40, 217, 0.88), rgba(37, 99, 235, 0.84));
+  border: 1px solid rgba(196, 181, 253, 0.65);
+}
+.gift-toast-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+.gift-toast-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: #fff;
+}
+.gift-toast-body strong {
+  font-size: 13px;
+  color: #fef08a;
+}
+@keyframes giftToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ========== BROADCAST OUTPUT MODE (OBS Studio / Douyin Live Companion ?broadcast=1) ========== */
+.layout.broadcast-mode {
+  grid-template-columns: 1fr;
+  background: #000;
+}
+.layout.broadcast-mode .panel-col,
+.layout.broadcast-mode .stage-topbar,
+.layout.broadcast-mode .call-dock,
+.layout.presenting .vidu-slim-status,
+.layout.presenting .vidu-sound-hint {
+  display: none !important;
+}
+.layout.broadcast-mode .stage-col {
+  padding: 0;
+  background: #070b14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+}
+.layout.broadcast-mode .viewport-wrap.live-stage {
+  width: min(100vw, calc(100vh * 9 / 16));
+  height: min(100vh, calc(100vw * 16 / 9));
+  max-width: 100vw;
+  max-height: 100vh;
+  aspect-ratio: 9 / 16;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+}
+/* When browser window is already vertical (e.g. 9:16 popup) or user selects fill mode: 100% zero black borders! */
+@media (max-aspect-ratio: 10/16) {
+  .layout.broadcast-mode .viewport-wrap.live-stage {
+    width: 100vw;
+    height: 100vh;
+    aspect-ratio: auto;
+  }
+}
+.layout.broadcast-mode.fit-fill .viewport-wrap.live-stage {
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  max-height: 100vh;
+  aspect-ratio: auto;
+}
+
+/* Invisible-until-hovered bottom-right exit dock in Pure Broadcast Mode (zero UI captured when mouse away!) */
+.broadcast-hover-zone {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  padding: 20px 14px 14px 36px;
+}
+.broadcast-hover-dock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(7, 11, 20, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.broadcast-hover-zone:hover .broadcast-hover-dock,
+.broadcast-hover-dock:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.douyin-ai-compliance-badge {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 25;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(8, 12, 20, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
+/* Corner tag row (top-left): compliance badge + demo HUD marker, never overlapping each other */
+.stage-corner-tl {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 28px);
+  pointer-events: none;
+}
+.stage-corner-tl .douyin-ai-compliance-badge {
+  position: static;
+  top: auto;
+  left: auto;
+}
+.demo-hud-pill {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(226, 232, 240, 0.82);
+  background: rgba(8, 12, 20, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  white-space: nowrap;
+}
+
+/* LocAvatar (Vidu S3) attribution watermark: kept visible per Community License */
+.locavatar-attribution {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 25;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: rgba(255, 255, 255, 0.82);
+  background: rgba(8, 12, 20, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}

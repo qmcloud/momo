@@ -1,0 +1,150 @@
+diff --git a/apps/web/server/vidu_live.py b/apps/web/server/vidu_live.py
+--- a/apps/web/server/vidu_live.py
++++ b/apps/web/server/vidu_live.py
+@@ -10,6 +10,7 @@
+ import math
+ import os
+ import re
++import shutil
+ import subprocess
+ import sys
+ import tempfile
+@@ -501,6 +502,45 @@
+         frame.time_base = Fraction(1, RATE)
+         self.index += 1
+         return frame
++
++
++class RtmpTee:
++    """Copy the bridge's fMP4 bytes straight into RTMP through a copy-only FFmpeg pipe."""
++
++    def __init__(self, url):
++        self.url = url
++        self.failed = False
++        self.proc = subprocess.Popen(
++            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "mp4", "-i", "pipe:0",
++             "-c", "copy", "-f", "flv", url],
++            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
++
++    def write(self, data):
++        if not data or self.failed or self.proc.stdin is None:
++            return
++        try:
++            self.proc.stdin.write(data)
++            self.proc.stdin.flush()
++        except (BrokenPipeError, OSError):
++            self.failed = True
++            LOG.warning("RTMP tee pipe closed; stop and restart RTMP from the gateway")
++
++    def close(self):
++        proc = self.proc
++        if proc.poll() is None:
++            with contextlib.suppress(OSError):
++                if proc.stdin is not None:
++                    proc.stdin.close()
++            try:
++                proc.wait(timeout=3)
++            except subprocess.TimeoutExpired:
++                proc.kill()
++        if proc.poll() is None:
++            proc.kill()
++
++    @property
++    def running(self):
++        return self.proc.poll() is None and not self.failed
+ 
+ 
+ class LiveMp4:
+@@ -995,6 +1035,8 @@
+         self.dialogue_tests = asyncio.Semaphore(2)
+         self.phase = "loading"
+         self.error = None
++        self.rtmp = None
++        self.rtmp_url = None
+         # Portrait currently loaded in the worker. `source` is the upload as received, kept so
+         # that changing only the size refits the original rather than the previous fit's output.
+         self.portrait = config.work / "portrait.png"
+@@ -1413,6 +1455,29 @@
+         key = await self._persist_and_activate_voice(name, codes)
+         return web.json_response({"voice": key, "voices": self.voice_catalog(), "phase": self.phase})
+ 
++    def set_rtmp(self, on, url=""):
++        if self.rtmp is not None:
++            self.rtmp.close()
++            self.rtmp = None
++        self.rtmp_url = None
++        if on and url:
++            self.rtmp = RtmpTee(url)
++            self.rtmp_url = url
++        return self.rtmp is not None and self.rtmp.running
++
++    async def set_rtmp_route(self, request):
++        self.check_origin(request)
++        payload = await request.json()
++        on = bool(payload.get("on"))
++        url = str(payload.get("url", "")).strip()
++        if on and not re.match(r"^rtmps?://", url):
++            raise web.HTTPBadRequest(text="Expected an rtmp:// or rtmps:// URL")
++        if on and not shutil.which("ffmpeg"):
++            raise web.HTTPServiceUnavailable(text="ffmpeg is not installed on the GPU host")
++        active = self.set_rtmp(on, url)
++        return web.json_response({"ok": True, "rtmp_active": active},
++                                 headers={"Cache-Control": "no-store"})
++
+     async def say_line(self, request):
+         """Speak a caller-supplied line in the active session (used by the Momo gateway)."""
+         self.check_origin(request)
+@@ -1439,6 +1504,7 @@
+                                   "video_engines": self.video_engine_catalog(), "video_engine": self.engine_type,
+                                   "session_active": self.session is not None and not self.session.closed,
+                                   "owner": getattr(self.session, "owner", None) if self.session is not None else None,
++                                  "rtmp_active": self.rtmp is not None and self.rtmp.running,
+                                   "queue_depth": len(self.session.say_queue) if self.session is not None else 0,
+                                   "current_turn": (self.session.current_turn.number
+                                                    if self.session is not None and self.session.current_turn is not None
+@@ -1575,7 +1641,10 @@
+         async def media():
+             muxer = LiveMp4()
+             try:
+-                await asyncio.wait_for(socket.send_bytes(muxer.drain()), 3)
++                header = muxer.drain()
++                await asyncio.wait_for(socket.send_bytes(header), 3)
++                if self.rtmp is not None:
++                    self.rtmp.write(header)
+                 session.introduce()
+                 index = 0
+                 while not socket.closed:
+@@ -1588,6 +1657,8 @@
+                         await asyncio.wait_for(socket.send_str(session.events.popleft()), 3)
+                     if data:
+                         await asyncio.wait_for(socket.send_bytes(data), 3)
++                        if self.rtmp is not None:
++                            self.rtmp.write(data)
+                     index += 1
+             finally:
+                 muxer.container.close()
+@@ -1762,6 +1833,8 @@
+                     await task
+         if service.session:
+             await service.session.close()
++        if service.rtmp is not None:
++            service.set_rtmp(False)
+         await service.worker.close()
+ 
+     async def index(_request):
+@@ -1775,12 +1848,15 @@
+     async def shutdown(_app):
+         if service.session:
+             await service.session.close()
++        if service.rtmp is not None:
++            service.set_rtmp(False)
+ 
+     app.cleanup_ctx.append(lifetime)
+     app.on_shutdown.append(shutdown)
+     app.router.add_get("/api/avatar-live/status", service.status)
+     app.router.add_post("/api/avatar-live/llm/test", service.test_dialogue)
+     app.router.add_post("/api/avatar-live/say", service.say_line)
++    app.router.add_post("/api/avatar-live/rtmp", service.set_rtmp_route)
+     app.router.add_get("/api/avatar-live/poster", poster)
+     app.router.add_post("/api/avatar-live/portrait", service.set_portrait)
+     app.router.add_post("/api/avatar-live/engine", service.set_engine)

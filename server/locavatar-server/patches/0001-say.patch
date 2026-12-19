@@ -1,0 +1,125 @@
+diff --git a/apps/web/server/vidu_live.py b/apps/web/server/vidu_live.py
+--- a/apps/web/server/vidu_live.py
++++ b/apps/web/server/vidu_live.py
+@@ -592,6 +592,9 @@
+         self.history = deque(maxlen=6)
+         self.dialogue = dialogue
+         self.acknowledgements = 0
++        # Caller-supplied lines (live danmaku / stage copy) that bypass VAD+ASR+LLM.
++        self.say_queue = deque()
++        self.say_task = None
+         vad = service.vad
+         self.vad = SileroVad(vad) if vad is not None else None
+         self.endpoint_silence = ENDPOINT_SILENCE["silero" if vad is not None else "energy"]
+@@ -835,6 +838,45 @@
+             self.spawn(self.render(turn))
+         else:
+             self.release(turn)
++
++    def say(self, text, interrupt=False):
++        """Queue a caller-supplied line and speak it through TTS + worker without ASR/LLM."""
++        text = str(text or "").strip()
++        if not text or self.closed:
++            return
++        if interrupt:
++            self.say_queue.clear()
++            if self.current_turn is not None:
++                self.abandon(self.current_turn)
++            self.playback.interrupt()
++            self.send("say_interrupted")
++        self.say_queue.append(text)
++        if self.say_task is None or self.say_task.done():
++            self.say_task = self.spawn(self.say_loop())
++
++    async def say_loop(self):
++        while self.say_queue and not self.closed:
++            text = self.say_queue.popleft()
++            self.turn_count += 1
++            turn = Turn(self.turn_count)
++            turn.accepted = True
++            turn.plan = ("say", text)
++            turn.endpoint = time.monotonic()
++            turn.speech_end = turn.endpoint
++            self.current_turn = turn
++            self.send("say_start", turn=turn.number, text=text, queue_depth=len(self.say_queue))
++            self.send("reply_text", turn=turn.number, reply=text, dialogue_ms=0)
++            try:
++                await self.render(turn)
++            except asyncio.CancelledError:
++                raise
++            except Exception as error:
++                LOG.exception("Avatar say failed")
++                self.send("error", message=str(error))
++            # Let the rendered clip play out before starting the next queued line.
++            await self.playback.pace(self.playback.tail / FPS)
++            self.send("idle", turn=turn.number, text=text)
++        self.say_task = None
+ 
+     async def microphone(self, packets):
+         resampler = av.AudioResampler(format="s16", layout="mono", rate=ASR_RATE)
+@@ -914,6 +956,10 @@
+         if self.closed:
+             return
+         self.closed = True
++        if self.say_task is not None:
++            self.say_task.cancel()
++            self.say_task = None
++        self.say_queue.clear()
+         if self.current_turn:
+             self.abandon(self.current_turn)
+         if self.peer is not None:
+@@ -1359,6 +1405,19 @@
+         key = await self._persist_and_activate_voice(name, codes)
+         return web.json_response({"voice": key, "voices": self.voice_catalog(), "phase": self.phase})
+ 
++    async def say_line(self, request):
++        """Speak a caller-supplied line in the active session (used by the Momo gateway)."""
++        self.check_origin(request)
++        if self.session is None or self.session.closed:
++            raise web.HTTPConflict(text="No active avatar session")
++        payload = await request.json()
++        text = str(payload.get("text", "")).strip()
++        if not text:
++            raise web.HTTPBadRequest(text="text is empty")
++        self.session.say(text, interrupt=bool(payload.get("interrupt")))
++        return web.json_response({"ok": True, "queue_depth": len(self.session.say_queue)},
++                                 headers={"Cache-Control": "no-store"})
++
+     async def status(self, _request):
+         return web.json_response({"phase": self.phase, "error": self.error, "languages": self.config.language,
+                                   "busy": self.session is not None, "proxy_origins": self.config.allowed_origin,
+@@ -1370,6 +1429,10 @@
+                                   "output_width": GEOMETRY.width, "output_height": GEOMETRY.height,
+                                   "voices": self.voice_catalog(), "voice": self.voice,
+                                   "video_engines": self.video_engine_catalog(), "video_engine": self.engine_type,
++                                  "queue_depth": len(self.session.say_queue) if self.session is not None else 0,
++                                  "current_turn": (self.session.current_turn.number
++                                                   if self.session is not None and self.session.current_turn is not None
++                                                   else None),
+                                   "server_clock_ms": time.monotonic() * 1000}, headers={"Cache-Control": "no-store"})
+ 
+     def check_origin(self, request):
+@@ -1444,6 +1507,15 @@
+                         session.send("llm_fallback", message=f"{error} 已使用内置回复。")
+                     except ValueError:
+                         session.send("llm_fallback", message="LLM 配置无效，已使用内置回复。")
++                    continue
++                if message.type == web.WSMsgType.TEXT:
++                    initial = False
++                    try:
++                        command = json.loads(message.data)
++                    except (TypeError, ValueError):
++                        command = None
++                    if isinstance(command, dict) and command.get("type") == "say":
++                        session.say(command.get("text", ""), interrupt=bool(command.get("interrupt")))
+                     continue
+                 if message.type == web.WSMsgType.BINARY and len(message.data) == sample_rate // 50 * 2:
+                     initial = False
+@@ -1658,6 +1730,7 @@
+     app.on_shutdown.append(shutdown)
+     app.router.add_get("/api/avatar-live/status", service.status)
+     app.router.add_post("/api/avatar-live/llm/test", service.test_dialogue)
++    app.router.add_post("/api/avatar-live/say", service.say_line)
+     app.router.add_get("/api/avatar-live/poster", poster)
+     app.router.add_post("/api/avatar-live/portrait", service.set_portrait)
+     app.router.add_post("/api/avatar-live/engine", service.set_engine)

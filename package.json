@@ -1,0 +1,17 @@
+{
+  "name": "momo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -n gw,mock,web -c cyan,magenta,green \"pnpm --filter @momo/gateway dev\" \"pnpm --filter @momo/mock-avatar dev\" \"pnpm --filter @momo/web dev\"",
+    "dev:5090": "concurrently -n gw,web -c cyan,green \"pnpm --filter @momo/gateway dev\" \"pnpm --filter @momo/web dev\"",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.2"
+  }
+}

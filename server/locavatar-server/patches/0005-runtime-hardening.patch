@@ -1,0 +1,396 @@
+diff --git a/apps/web/server/vidu_live.py b/apps/web/server/vidu_live.py
+--- a/apps/web/server/vidu_live.py
++++ b/apps/web/server/vidu_live.py
+@@ -4,6 +4,7 @@
+ import asyncio
+ import contextlib
+ import datetime
++import hmac
+ import io
+ import json
+ import logging
+@@ -39,6 +40,8 @@
+ 
+ FPS = 24
+ RATE = 48000
++# Upper bound for caller-supplied say() lines waiting behind the current turn.
++SAY_QUEUE_LIMIT = 16
+ SAMPLES = RATE // FPS
+ WINDOW_FRAMES = FPS // 2
+ START_LEAD_FRAMES = 4
+@@ -505,42 +508,153 @@
+ 
+ 
+ class RtmpTee:
+-    """Copy the bridge's fMP4 bytes straight into RTMP through a copy-only FFmpeg pipe."""
++    """Copy the bridge's fMP4 bytes straight into RTMP through a copy-only FFmpeg pipe.
++
++    Chunks are queued onto a bounded asyncio queue and written from a dedicated task so the
++    media() coroutine never blocks on FFmpeg's stdin. When FFmpeg exits or its pipe breaks the
++    tee restarts with exponential backoff (1s / 3s / 10s, at most three times) and counts drops.
++    """
++
++    QUEUE_LIMIT = 256
++    RESTART_BACKOFF = (1, 3, 10)
++    MAX_RESTARTS = 3
+ 
+     def __init__(self, url):
+         self.url = url
++        self.queue = asyncio.Queue(maxsize=self.QUEUE_LIMIT)
++        self.proc = None
++        self.task = None
++        self.closed = False
+         self.failed = False
+-        self.proc = subprocess.Popen(
+-            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "mp4", "-i", "pipe:0",
+-             "-c", "copy", "-f", "flv", url],
+-            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
++        self.dropped = 0
++        self.restarts = 0
++        self.header = None
++
++    @staticmethod
++    def redact(url):
++        """Hide the stream key when an RTMP URL is logged or reported through /status."""
++        if not url:
++            return None
++        match = re.match(r"^(rtmps?://[^/]+(?:/[^/]*)?)(?:/.+)?$", url)
++        if not match:
++            return "rtmp://***"
++        return f"{match.group(1).rstrip('/')}/***"
++
++    async def start(self):
++        await self._spawn()
++        self.task = asyncio.create_task(self._writer())
++        return self
++
++    async def _spawn(self):
++        self.proc = await asyncio.create_subprocess_exec(
++            "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "mp4", "-i", "pipe:0",
++            "-c", "copy", "-f", "flv", self.url,
++            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL,
++            stderr=asyncio.subprocess.DEVNULL)
+ 
+     def write(self, data):
+-        if not data or self.failed or self.proc.stdin is None:
++        """Enqueue a chunk without blocking; drops the oldest queued chunk when full."""
++        if not data or self.closed:
++            return
++        chunk = bytes(data)
++        if self.header is None:
++            self.header = chunk
++        try:
++            self.queue.put_nowait(chunk)
++        except asyncio.QueueFull:
++            with contextlib.suppress(asyncio.QueueEmpty):
++                self.queue.get_nowait()
++            self.dropped += 1
++            with contextlib.suppress(asyncio.QueueFull):
++                self.queue.put_nowait(chunk)
++
++    async def _writer(self):
++        while not self.closed:
++            chunk = await self.queue.get()
++            proc = self.proc
++            if proc is None or proc.stdin is None or proc.returncode is not None:
++                self.dropped += 1
++                await self._restart()
++                continue
++            try:
++                proc.stdin.write(chunk)
++                await proc.stdin.drain()
++            except (BrokenPipeError, ConnectionResetError, OSError):
++                self.dropped += 1
++                LOG.warning("RTMP tee pipe closed (%s)", self.redact(self.url))
++                await self._restart()
++
++    async def _restart(self):
++        await self._stop_proc()
++        if self.closed:
++            return
++        if self.restarts >= self.MAX_RESTARTS:
++            if not self.failed:
++                self.failed = True
++                LOG.error("RTMP tee stopped after %s restarts (%s)", self.restarts, self.redact(self.url))
++            return
++        delay = self.RESTART_BACKOFF[min(self.restarts, len(self.RESTART_BACKOFF) - 1)]
++        self.restarts += 1
++        LOG.warning("Restarting RTMP tee in %ss (attempt %s/%s, %s)", delay, self.restarts,
++                    self.MAX_RESTARTS, self.redact(self.url))
++        await asyncio.sleep(delay)
++        if self.closed:
+             return
+         try:
+-            self.proc.stdin.write(data)
+-            self.proc.stdin.flush()
+-        except (BrokenPipeError, OSError):
++            await self._spawn()
++        except OSError as error:
+             self.failed = True
+-            LOG.warning("RTMP tee pipe closed; stop and restart RTMP from the gateway")
+-
+-    def close(self):
++            LOG.error("RTMP tee restart failed: %s", error)
++            return
++        # A fresh ffmpeg needs the fMP4 init segment before the next fragment; stale queued
++        # fragments from the previous process are discarded so the new stream starts cleanly.
++        while True:
++            try:
++                self.queue.get_nowait()
++                self.dropped += 1
++            except asyncio.QueueEmpty:
++                break
++        if self.header is not None:
++            with contextlib.suppress(asyncio.QueueFull):
++                self.queue.put_nowait(self.header)
++
++    async def _stop_proc(self):
+         proc = self.proc
+-        if proc.poll() is None:
+-            with contextlib.suppress(OSError):
+-                if proc.stdin is not None:
+-                    proc.stdin.close()
++        self.proc = None
++        if proc is None:
++            return
++        with contextlib.suppress(Exception):
++            if proc.stdin is not None:
++                proc.stdin.close()
++        if proc.returncode is None:
+             try:
+-                proc.wait(timeout=3)
+-            except subprocess.TimeoutExpired:
+-                proc.kill()
+-        if proc.poll() is None:
+-            proc.kill()
++                await asyncio.wait_for(proc.wait(), 3)
++            except asyncio.TimeoutError:
++                with contextlib.suppress(ProcessLookupError):
++                    proc.kill()
++                with contextlib.suppress(Exception):
++                    await proc.wait()
++
++    async def close(self):
++        self.closed = True
++        task = self.task
++        self.task = None
++        if task is not None:
++            task.cancel()
++            with contextlib.suppress(asyncio.CancelledError):
++                await task
++        await self._stop_proc()
++        self.failed = True
+ 
+     @property
+     def running(self):
+-        return self.proc.poll() is None and not self.failed
++        return (not self.closed and not self.failed and self.proc is not None
++                and self.proc.returncode is None)
++
++    @property
++    def stats(self):
++        return {"rtmp_active": self.running, "rtmp_dropped": self.dropped,
++                "rtmp_restarts": self.restarts, "rtmp_failed": self.failed}
+ 
+ 
+ class LiveMp4:
+@@ -636,6 +750,7 @@
+         # Caller-supplied lines (live danmaku / stage copy) that bypass VAD+ASR+LLM.
+         self.say_queue = deque()
+         self.say_task = None
++        self.say_dropped = 0
+         # Per-session persona overrides sent with the first dialogue frame.
+         self.system_prompt = None
+         self.history_limit = None
+@@ -899,8 +1014,19 @@
+             self.playback.interrupt()
+             self.send("say_interrupted")
+         self.say_queue.append(text)
++        while len(self.say_queue) > SAY_QUEUE_LIMIT:
++            self.say_queue.popleft()
++            self.say_dropped += 1
+         if self.say_task is None or self.say_task.done():
+             self.say_task = self.spawn(self.say_loop())
++
++    async def wait_say_playback(self):
++        """Wait for the clip to play out while following playback.interrupt() cuts."""
++        while not self.closed:
++            remaining = self.playback.origin + self.playback.tail / FPS - time.monotonic()
++            if remaining <= 0:
++                return
++            await asyncio.sleep(min(remaining, 0.05))
+ 
+     async def say_loop(self):
+         while self.say_queue and not self.closed:
+@@ -912,7 +1038,8 @@
+             turn.endpoint = time.monotonic()
+             turn.speech_end = turn.endpoint
+             self.current_turn = turn
+-            self.send("say_start", turn=turn.number, text=text, queue_depth=len(self.say_queue))
++            self.send("say_start", turn=turn.number, text=text, queue_depth=len(self.say_queue),
++                      say_dropped=self.say_dropped)
+             self.send("reply_text", turn=turn.number, reply=text, dialogue_ms=0)
+             try:
+                 await self.render(turn)
+@@ -922,8 +1049,8 @@
+                 LOG.exception("Avatar say failed")
+                 self.send("error", message=str(error))
+             # Let the rendered clip play out before starting the next queued line.
+-            await self.playback.pace(self.playback.tail / FPS)
+-            self.send("idle", turn=turn.number, text=text)
++            await self.wait_say_playback()
++            self.send("idle", turn=turn.number, text=text, say_dropped=self.say_dropped)
+         self.say_task = None
+ 
+     async def microphone(self, packets):
+@@ -1455,13 +1582,15 @@
+         key = await self._persist_and_activate_voice(name, codes)
+         return web.json_response({"voice": key, "voices": self.voice_catalog(), "phase": self.phase})
+ 
+-    def set_rtmp(self, on, url=""):
++    async def set_rtmp(self, on, url=""):
+         if self.rtmp is not None:
+-            self.rtmp.close()
++            await self.rtmp.close()
+             self.rtmp = None
+         self.rtmp_url = None
+         if on and url:
+-            self.rtmp = RtmpTee(url)
++            tee = RtmpTee(url)
++            await tee.start()
++            self.rtmp = tee
+             self.rtmp_url = url
+         return self.rtmp is not None and self.rtmp.running
+ 
+@@ -1470,12 +1599,23 @@
+         payload = await request.json()
+         on = bool(payload.get("on"))
+         url = str(payload.get("url", "")).strip()
+-        if on and not re.match(r"^rtmps?://", url):
+-            raise web.HTTPBadRequest(text="Expected an rtmp:// or rtmps:// URL")
+-        if on and not shutil.which("ffmpeg"):
+-            raise web.HTTPServiceUnavailable(text="ffmpeg is not installed on the GPU host")
+-        active = self.set_rtmp(on, url)
+-        return web.json_response({"ok": True, "rtmp_active": active},
++        if on:
++            if self.session is None or self.session.closed:
++                raise web.HTTPConflict(text="RTMP requires an active avatar session")
++            if not re.match(r"^rtmps?://", url):
++                raise web.HTTPBadRequest(text="Expected an rtmp:// or rtmps:// URL")
++            if not shutil.which("ffmpeg"):
++                raise web.HTTPServiceUnavailable(text="ffmpeg is not installed on the GPU host")
++        try:
++            active = await self.set_rtmp(on, url)
++        except OSError as error:
++            raise web.HTTPServiceUnavailable(text=f"ffmpeg failed to start: {error}") from error
++        tee = self.rtmp
++        return web.json_response({"ok": True, "rtmp_active": active,
++                                  "rtmp_url": RtmpTee.redact(self.rtmp_url),
++                                  "rtmp_dropped": tee.dropped if tee is not None else 0,
++                                  "rtmp_restarts": tee.restarts if tee is not None else 0,
++                                  "rtmp_failed": tee.failed if tee is not None else False},
+                                  headers={"Cache-Control": "no-store"})
+ 
+     async def say_line(self, request):
+@@ -1488,12 +1628,17 @@
+         if not text:
+             raise web.HTTPBadRequest(text="text is empty")
+         self.session.say(text, interrupt=bool(payload.get("interrupt")))
+-        return web.json_response({"ok": True, "queue_depth": len(self.session.say_queue)},
++        return web.json_response({"ok": True, "queue_depth": len(self.session.say_queue),
++                                  "say_dropped": self.session.say_dropped,
++                                  "say_queue_limit": SAY_QUEUE_LIMIT},
+                                  headers={"Cache-Control": "no-store"})
+ 
+-    async def status(self, _request):
++    async def status(self, request):
++        self.check_origin(request)
++        tee = self.rtmp
++        session = self.session
+         return web.json_response({"phase": self.phase, "error": self.error, "languages": self.config.language,
+-                                  "busy": self.session is not None, "proxy_origins": self.config.allowed_origin,
++                                  "busy": session is not None, "proxy_origins": self.config.allowed_origin,
+                                   "configured_dialogue": self.default_dialogue is not None,
+                                   "sizes": [{"key": key, "short": spec["short"], "scale": spec["scale"]}
+                                             for key, spec in portraits.SIZES.items()],
+@@ -1502,22 +1647,29 @@
+                                   "output_width": GEOMETRY.width, "output_height": GEOMETRY.height,
+                                   "voices": self.voice_catalog(), "voice": self.voice,
+                                   "video_engines": self.video_engine_catalog(), "video_engine": self.engine_type,
+-                                  "session_active": self.session is not None and not self.session.closed,
+-                                  "owner": getattr(self.session, "owner", None) if self.session is not None else None,
+-                                  "rtmp_active": self.rtmp is not None and self.rtmp.running,
+-                                  "queue_depth": len(self.session.say_queue) if self.session is not None else 0,
+-                                  "current_turn": (self.session.current_turn.number
+-                                                   if self.session is not None and self.session.current_turn is not None
++                                  "session_active": session is not None and not session.closed,
++                                  "owner": getattr(session, "owner", None) if session is not None else None,
++                                  "rtmp_active": tee is not None and tee.running,
++                                  "rtmp_url": RtmpTee.redact(self.rtmp_url),
++                                  "rtmp_dropped": tee.dropped if tee is not None else 0,
++                                  "rtmp_restarts": tee.restarts if tee is not None else 0,
++                                  "rtmp_failed": tee.failed if tee is not None else False,
++                                  "queue_depth": len(session.say_queue) if session is not None else 0,
++                                  "say_queue_limit": SAY_QUEUE_LIMIT,
++                                  "say_dropped": session.say_dropped if session is not None else 0,
++                                  "current_turn": (session.current_turn.number
++                                                   if session is not None and session.current_turn is not None
+                                                    else None),
+                                   "server_clock_ms": time.monotonic() * 1000}, headers={"Cache-Control": "no-store"})
+ 
+     def check_origin(self, request):
+         token = getattr(self.config, "token", "") or ""
+         if token:
++            # Only the Authorization header carries the token: query strings would end up in access logs.
+             header = request.headers.get("Authorization", "")
+-            supplied = header[7:].strip() if header.lower().startswith("bearer ") else request.query.get("token", "")
+-            if supplied != token:
+-                LOG.warning("Rejected request without the configured bridge token")
++            supplied = header[7:].strip() if header.lower().startswith("bearer ") else ""
++            if not supplied or not hmac.compare_digest(supplied.encode("utf-8"), token.encode("utf-8")):
++                LOG.warning("Rejected request with a missing or invalid bridge token")
+                 raise web.HTTPUnauthorized(text="Avatar bridge token is required")
+         origin = request.headers.get("Origin")
+         if origin and origin != f"{request.scheme}://{request.host}" and origin not in self.config.allowed_origin:
+@@ -1643,8 +1795,9 @@
+             try:
+                 header = muxer.drain()
+                 await asyncio.wait_for(socket.send_bytes(header), 3)
+-                if self.rtmp is not None:
+-                    self.rtmp.write(header)
++                tee = self.rtmp
++                if tee is not None:
++                    tee.write(header)
+                 session.introduce()
+                 index = 0
+                 while not socket.closed:
+@@ -1657,8 +1810,9 @@
+                         await asyncio.wait_for(socket.send_str(session.events.popleft()), 3)
+                     if data:
+                         await asyncio.wait_for(socket.send_bytes(data), 3)
+-                        if self.rtmp is not None:
+-                            self.rtmp.write(data)
++                        tee = self.rtmp
++                        if tee is not None:
++                            tee.write(data)
+                     index += 1
+             finally:
+                 muxer.container.close()
+@@ -1834,7 +1988,7 @@
+         if service.session:
+             await service.session.close()
+         if service.rtmp is not None:
+-            service.set_rtmp(False)
++            await service.set_rtmp(False)
+         await service.worker.close()
+ 
+     async def index(_request):
+@@ -1849,7 +2003,7 @@
+         if service.session:
+             await service.session.close()
+         if service.rtmp is not None:
+-            service.set_rtmp(False)
++            await service.set_rtmp(False)
+ 
+     app.cleanup_ctx.append(lifetime)
+     app.on_shutdown.append(shutdown)

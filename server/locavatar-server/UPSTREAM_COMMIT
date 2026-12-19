@@ -1,0 +1,14 @@
+# Pin the LocAvatar upstream commit used by every script and patch in this folder.
+#
+# The patches under patches/ were generated from the upstream snapshot at
+# ef3e73f4a62cf5e3d6ee0d7aae12f1ae41338db0 (apps/web/server/vidu_live.py, 1684 lines,
+# upstream snapshot dated 2025-12-09) and verified to apply cleanly with
+# `git apply -p1` in order 0001 -> 0005.
+#
+# Re-resolve before a major upstream upgrade:
+#
+#   git ls-remote https://github.com/locraftapp/locavatar.git HEAD
+#
+# Then update COMMIT below and re-run provision.sh (it refuses a placeholder).
+REPO=https://github.com/locraftapp/locavatar.git
+COMMIT=ef3e73f4a62cf5e3d6ee0d7aae12f1ae41338db0

@@ -1,0 +1,19 @@
+# Momo LocAvatar deployment version lock.
+#
+# Read by provision.sh (and copied into the Docker image build). Bump versions
+# deliberately: the patches under patches/ are generated against the snapshot
+# pinned in UPSTREAM_COMMIT, and the native engines are built against the
+# torch/CUDA pair below.
+UPSTREAM_COMMIT_FILE=UPSTREAM_COMMIT
+PYTHON_MIN=3.10
+TORCH_VERSION=2.8.0
+TORCHVISION_VERSION=0.23.0
+TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128
+CUDA_ARCH_DEFAULT=120
+# Fallback runtime deps used when the pinned upstream commit has no
+# requirements.txt / vidu_live_requirements.txt.
+FALLBACK_PIP_PACKAGES=av aiohttp aiortc onnxruntime numpy yarl websockets huggingface_hub
+# HuggingFace model bundles (Vidu S3 also carries shared asr/ tts/ vad/).
+MODEL_VIDU=locraftapp/vidu-s3-avatar-mini-int4
+MODEL_H3=locraftapp/h3-realtime
+HF_ENDPOINT_DEFAULT=https://hf-mirror.com
